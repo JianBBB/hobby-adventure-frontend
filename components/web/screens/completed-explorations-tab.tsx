@@ -172,21 +172,24 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
               <div
                 className={cn(
                   "flex h-[42px] items-center gap-2 rounded-md bg-secondary px-2",
-                  !c.lastWaypointMemo && "opacity-55"
+                  !c.lastWaypoint && "opacity-55"
                 )}
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-border text-sm">
-                  {c.lastWaypointThumbnailUrl ? (
+                  {c.lastWaypoint?.thumbnailUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.lastWaypointThumbnailUrl} alt="" className="h-full w-full object-cover" />
+                    <img src={c.lastWaypoint.thumbnailUrl} alt="" className="h-full w-full object-cover" />
                   ) : (
                     "–"
                   )}
                 </div>
                 <span className="shrink-0 text-[10px] font-bold text-muted-foreground">여정</span>
                 <p className="min-w-0 flex-1 truncate text-xs text-foreground">
-                  {c.lastWaypointMemo ?? "남긴 여정 없음"}
+                  {c.lastWaypoint ? (c.lastWaypoint.memo ?? "–") : "남긴 여정 없음"}
                 </p>
+                {c.lastWaypoint && (
+                  <span className="shrink-0 text-[10px] text-muted-foreground">{c.lastWaypoint.checkedAt.slice(0, 10)}</span>
+                )}
               </div>
 
               {/* 기록 줄: 있으면 여정 줄과 같은 높이로, 없으면 강조색 CTA */}

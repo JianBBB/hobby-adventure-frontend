@@ -60,11 +60,9 @@ function ExplorationCard({
               className="h-8 w-8 shrink-0 rounded object-cover"
             />
           )}
-          <span className="flex min-w-0 items-baseline">
+          <span className="flex min-w-0 flex-1 items-baseline">
             {cardInfo.infoLabel && <span className="min-w-0 truncate">{cardInfo.infoLabel}</span>}
-            <span className={cn("shrink-0", cardInfo.infoLabel && "ml-1")}>
-              {cardInfo.infoLabel ? `· ${cardInfo.infoDate}` : cardInfo.infoDate}
-            </span>
+            <span className="ml-auto shrink-0 pl-2">{cardInfo.infoDate}</span>
           </span>
         </div>
 

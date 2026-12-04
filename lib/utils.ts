@@ -10,18 +10,18 @@ export function cn(...inputs: ClassValue[]) {
 // 정보 문구를 계산. 큰 썸네일 자리는 항상 탐험 고유 이미지로 고정해서 카드끼리 톤이 들쭉날쭉해지지 않게 하고,
 // 여정 사진은 별도의 작은 배지로만 보여줌. 여정이 없으면 기존처럼 시작일만 보여줌
 export function getExplorationCardInfo(
-  item: Pick<MyExplorationListItem, "thumbnailUrl" | "startedAt" | "lastWaypointCheckedAt" | "lastWaypointMemo" | "lastWaypointThumbnailUrl">
+  item: Pick<MyExplorationListItem, "thumbnailUrl" | "startedAt" | "lastWaypoint">
 ) {
   const thumbnailUrl = item.thumbnailUrl
-  const waypointThumbnailUrl = item.lastWaypointThumbnailUrl
+  const waypointThumbnailUrl = item.lastWaypoint?.thumbnailUrl ?? null
 
-  if (item.lastWaypointCheckedAt) {
+  if (item.lastWaypoint) {
     return {
       thumbnailUrl,
       waypointThumbnailUrl,
       hasWaypoint: true,
-      infoLabel: item.lastWaypointMemo,
-      infoDate: item.lastWaypointCheckedAt.slice(0, 10),
+      infoLabel: item.lastWaypoint.memo ?? "–",
+      infoDate: item.lastWaypoint.checkedAt.slice(0, 10),
     }
   }
 
