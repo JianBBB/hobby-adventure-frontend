@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils"
 import { Compass } from "lucide-react"
 import { getMyExplorations } from "@/lib/api/myExplorations"
 import { getCategories } from "@/lib/api/categories"
-import { getRecords } from "@/lib/api/records"
 import type { Category, MyExplorationListItem } from "@/lib/api/types"
 import { useAppNavigation } from "@/lib/app-navigation-context"
 
@@ -31,7 +30,6 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
   const [hasNext, setHasNext] = useState(false)
 
   const [categories, setCategories] = useState<Category[]>([])
-  const [recordByUserExplorationId, setRecordByUserExplorationId] = useState<Map<number, { recordId: number; title: string; thumbnailUrl: string | null }>>(new Map())
 
   useEffect(() => {
     getCategories()
@@ -57,21 +55,6 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [filter, categoryFilter])
-
-  // 지금 화면에 보이는 항목 중 기록 있는 것들의 recordId만 필요한 만큼 배치 조회(기록 제목/딥링크용)
-  useEffect(() => {
-    const withRecordIds = items.filter((c) => c.hasRecord).map((c) => c.userExplorationId)
-    if (withRecordIds.length === 0) return
-    getRecords({ size: 100 })
-      .then((res) => {
-        setRecordByUserExplorationId((prev) => {
-          const next = new Map(prev)
-          res.items.forEach((r) => next.set(r.userExplorationId, { recordId: r.recordId, title: r.title, thumbnailUrl: r.thumbnailUrl }))
-          return next
-        })
-      })
-      .catch(() => {})
-  }, [items])
 
   const handleLoadMore = () => {
     const nextPage = page + 1
@@ -155,7 +138,7 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
       {/* 여정 줄/기록 줄을 항상 각자 독립적으로 보여줌 — 하나가 있다고 다른 하나를 가리지 않음 (v10 목업) */}
       <div className="grid items-start gap-3 md:grid-cols-2">
         {items.map((c) => {
-          const record = recordByUserExplorationId.get(c.userExplorationId)
+          const record = c.record
           return (
             // 카드 전체는 상세(여정) 화면으로, CTA 버튼만 예외적으로 기록 작성으로 바로 이동해야 해서
             // 버튼 안에 버튼을 못 넣는 문제 때문에 div+role="button"으로 구성
