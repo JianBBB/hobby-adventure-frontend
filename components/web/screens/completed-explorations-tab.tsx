@@ -5,9 +5,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Compass } from "lucide-react"
-import { getMyExplorations, getCompletedExplorationCounts } from "@/lib/api/myExplorations"
+import { getMyExplorations } from "@/lib/api/myExplorations"
+import { getCategories } from "@/lib/api/categories"
 import { getRecords } from "@/lib/api/records"
-import type { ExplorationCount, MyExplorationListItem } from "@/lib/api/types"
+import type { Category, MyExplorationListItem } from "@/lib/api/types"
 import { useAppNavigation } from "@/lib/app-navigation-context"
 
 const PAGE_SIZE = 20
@@ -21,7 +22,7 @@ interface CompletedExplorationsTabProps {
 export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }: CompletedExplorationsTabProps) {
   const { onWriteRecord } = useAppNavigation()
   const [filter, setFilter] = useState<"all" | "no-record">("all")
-  const [explorationFilter, setExplorationFilter] = useState<number | null>(null)
+  const [categoryFilter, setCategoryFilter] = useState<number | null>(null)
 
   const [items, setItems] = useState<MyExplorationListItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -29,30 +30,23 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
   const [page, setPage] = useState(1)
   const [hasNext, setHasNext] = useState(false)
 
-  // 필터칩/드롭다운에 쓰는 개수들 — 전부 백엔드가 계산해서 주는 값(GROUP BY/COUNT), client에서 배열 세는 게 아님
-  const [noRecordCount, setNoRecordCount] = useState(0)
-  const [explorationCounts, setExplorationCounts] = useState<ExplorationCount[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
   const [recordByUserExplorationId, setRecordByUserExplorationId] = useState<Map<number, { recordId: number; title: string; thumbnailUrl: string | null }>>(new Map())
 
-  // 필터 개수/옵션은 "전체 기준"으로 고정 — filter를 바꿔도 선택지가 갑자기 사라지거나 개수가 바뀌면 헷갈림
   useEffect(() => {
-    getMyExplorations({ status: "COMPLETED", hasRecord: false, page: 1, size: 1 })
-      .then((res) => setNoRecordCount(res.meta.totalElements))
-      .catch(() => {})
-
-    getCompletedExplorationCounts()
-      .then(setExplorationCounts)
+    getCategories()
+      .then(setCategories)
       .catch(() => {})
   }, [])
 
-  // 목록 자체(및 정확한 "이 필터 조건의" 개수)는 filter/explorationFilter가 바뀔 때마다 백엔드에 다시 요청
+  // 목록 자체(및 정확한 "이 필터 조건의" 개수)는 filter/categoryFilter가 바뀔 때마다 백엔드에 다시 요청
   useEffect(() => {
     setLoading(true)
     setPage(1)
     getMyExplorations({
       status: "COMPLETED",
       hasRecord: filter === "no-record" ? false : undefined,
-      explorationId: explorationFilter ?? undefined,
+      categoryId: categoryFilter ?? undefined,
       page: 1,
       size: PAGE_SIZE,
     })
@@ -62,7 +56,7 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
       })
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [filter, explorationFilter])
+  }, [filter, categoryFilter])
 
   // 지금 화면에 보이는 항목 중 기록 있는 것들의 recordId만 필요한 만큼 배치 조회(기록 제목/딥링크용)
   useEffect(() => {
@@ -85,7 +79,7 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
     getMyExplorations({
       status: "COMPLETED",
       hasRecord: filter === "no-record" ? false : undefined,
-      explorationId: explorationFilter ?? undefined,
+      categoryId: categoryFilter ?? undefined,
       page: nextPage,
       size: PAGE_SIZE,
     })
@@ -122,7 +116,7 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
             filter === "all" ? "bg-primary text-primary-foreground shadow" : "bg-secondary text-muted-foreground"
           )}
         >
-          전체 {completedTotal}
+          전체
         </button>
         <button
           onClick={() => setFilter("no-record")}
@@ -131,34 +125,29 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
             filter === "no-record" ? "bg-primary text-primary-foreground shadow" : "bg-secondary text-muted-foreground"
           )}
         >
-          기록 없는 것만 {noRecordCount}
+          기록 없는 것만
         </button>
       </div>
 
-      {/* 탐험 종류가 많은 사람한텐 칩으로 나열하면 화면이 폭발해서 드롭다운으로 */}
-      {explorationCounts.length > 1 && (
+      {categories.length > 0 && (
         <Select
-          value={explorationFilter !== null ? String(explorationFilter) : "all"}
-          onValueChange={(v) => setExplorationFilter(v === "all" ? null : Number(v))}
+          value={categoryFilter !== null ? String(categoryFilter) : "all"}
+          onValueChange={(v) => setCategoryFilter(v === "all" ? null : Number(v))}
         >
           <SelectTrigger className="w-full max-w-md rounded-xl">
             <Compass className="h-4 w-4 text-primary" />
-            <SelectValue placeholder="탐험 전체 보기" />
+            <SelectValue placeholder="카테고리 전체 보기" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">탐험 전체 보기</SelectItem>
-            {[...explorationCounts]
-              .sort((a, b) => b.count - a.count)
-              .map((ec) => (
-                <SelectItem key={ec.explorationId} value={String(ec.explorationId)}>
-                  <span className="flex w-full items-center justify-between gap-3">
-                    <span className="truncate">{ec.title}</span>
-                    <span className="shrink-0 rounded-full bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                      {ec.count}개
-                    </span>
-                  </span>
-                </SelectItem>
-              ))}
+            <SelectItem value="all">카테고리 전체 보기</SelectItem>
+            {categories.map((category) => (
+              <SelectItem key={category.categoryId} value={String(category.categoryId)}>
+                <span className="flex items-center gap-2">
+                  <span>{category.icon || "🧭"}</span>
+                  <span>{category.name}</span>
+                </span>
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       )}
