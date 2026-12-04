@@ -75,9 +75,16 @@ export interface MyExplorationListItem {
   lastWaypointCheckedAt: string | null
   lastWaypointMemo: string | null
   lastWaypointThumbnailUrl: string | null
+  record: MyExplorationRecordSummary | null
 }
 
-export interface MyExplorationDetail extends MyExplorationListItem {
+export interface MyExplorationRecordSummary {
+  recordId: number
+  title: string
+  thumbnailUrl: string | null
+}
+
+export interface MyExplorationDetail extends Omit<MyExplorationListItem, "record"> {
   recordId: number | null
 }
 
