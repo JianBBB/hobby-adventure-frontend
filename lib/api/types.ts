@@ -71,10 +71,14 @@ export interface MyExplorationListItem {
   status: ExplorationStatus
   startedAt: string
   completedAt: string | null
-  lastWaypointCheckedAt: string | null
-  lastWaypointMemo: string | null
-  lastWaypointThumbnailUrl: string | null
+  lastWaypoint: MyExplorationLastWaypoint | null
   record: MyExplorationRecordSummary | null
+}
+
+export interface MyExplorationLastWaypoint {
+  checkedAt: string
+  memo: string | null
+  thumbnailUrl: string | null
 }
 
 export interface MyExplorationRecordSummary {
@@ -83,7 +87,7 @@ export interface MyExplorationRecordSummary {
   thumbnailUrl: string | null
 }
 
-export interface MyExplorationDetail extends Omit<MyExplorationListItem, "record"> {
+export interface MyExplorationDetail extends Omit<MyExplorationListItem, "lastWaypoint" | "record"> {
   hasRecord: boolean
   recordId: number | null
 }
