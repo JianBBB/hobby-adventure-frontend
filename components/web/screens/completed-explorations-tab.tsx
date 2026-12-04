@@ -13,7 +13,7 @@ import { useAppNavigation } from "@/lib/app-navigation-context"
 const PAGE_SIZE = 20
 
 interface CompletedExplorationsTabProps {
-  // 탭 배지랑 같은 숫자를 다시 물어보지 않게 부모에서 받음(전체 개수, hasRecord 필터 없이)
+  // 탭 배지랑 같은 숫자를 다시 물어보지 않게 부모에서 받음(전체 개수, 기록 필터 없이)
   completedTotal: number
   onExplorationSelect?: (id: string) => void
 }
@@ -43,7 +43,7 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
     setPage(1)
     getMyExplorations({
       status: "COMPLETED",
-      hasRecord: filter === "no-record" ? false : undefined,
+      recordFilter: filter === "no-record" ? "NO_RECORD" : "ALL",
       categoryId: categoryFilter ?? undefined,
       page: 1,
       size: PAGE_SIZE,
@@ -61,7 +61,7 @@ export function CompletedExplorationsTab({ completedTotal, onExplorationSelect }
     setLoadingMore(true)
     getMyExplorations({
       status: "COMPLETED",
-      hasRecord: filter === "no-record" ? false : undefined,
+      recordFilter: filter === "no-record" ? "NO_RECORD" : "ALL",
       categoryId: categoryFilter ?? undefined,
       page: nextPage,
       size: PAGE_SIZE,
