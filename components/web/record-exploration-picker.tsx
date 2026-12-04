@@ -59,6 +59,9 @@ export function RecordExplorationPicker({ onClose, onPickCompleted, onStartNew }
   const [tab, setTab] = useState<"mine" | "catalog">("mine")
   const [myExplorations, setMyExplorations] = useState<MyExplorationListItem[]>([])
   const [myLoading, setMyLoading] = useState(true)
+  const [myPage, setMyPage] = useState(1)
+  const [myHasNext, setMyHasNext] = useState(false)
+  const [myLoadingMore, setMyLoadingMore] = useState(false)
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
   const [catalog, setCatalog] = useState<ExplorationListItem[]>([])
@@ -71,8 +74,11 @@ export function RecordExplorationPicker({ onClose, onPickCompleted, onStartNew }
   useEffect(() => {
     setMyLoading(true)
     // 기록은 완료한 탐험에만, 그리고 탐험당 1개만 남길 수 있음(백엔드 RecordService 제약) — 진행중이거나 이미 기록이 있는 건 제외
-    getMyExplorations({ status: "COMPLETED", page: 1, size: 50 })
-      .then(({ items }) => setMyExplorations(items.filter((item) => !item.hasRecord)))
+    getMyExplorations({ status: "COMPLETED", recordFilter: "NO_RECORD", page: 1, size: 20 })
+      .then(({ items, meta }) => {
+        setMyExplorations(items)
+        setMyHasNext(meta.hasNext)
+      })
       .catch(() => {})
       .finally(() => setMyLoading(false))
 
@@ -105,6 +111,19 @@ export function RecordExplorationPicker({ onClose, onPickCompleted, onStartNew }
       })
       .catch(() => {})
       .finally(() => setCatalogLoadingMore(false))
+  }
+
+  const handleMyLoadMore = () => {
+    const nextPage = myPage + 1
+    setMyLoadingMore(true)
+    getMyExplorations({ status: "COMPLETED", recordFilter: "NO_RECORD", page: nextPage, size: 20 })
+      .then(({ items, meta }) => {
+        setMyExplorations((prev) => [...prev, ...items])
+        setMyPage(nextPage)
+        setMyHasNext(meta.hasNext)
+      })
+      .catch(() => {})
+      .finally(() => setMyLoadingMore(false))
   }
 
   const handlePickMine = (exploration: MyExplorationListItem) => {
@@ -223,19 +242,28 @@ export function RecordExplorationPicker({ onClose, onPickCompleted, onStartNew }
                 진행중인 탐험은 &apos;내 탐험&apos; 탭에서 완료한 뒤 기록을 남길 수 있어요.
               </p>
             ) : (
-              myExplorations.map((exploration) => (
-                <button
-                  key={exploration.userExplorationId}
-                  onClick={() => handlePickMine(exploration)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-border p-3 text-left transition-all hover:border-primary/30 hover:bg-muted/30"
-                >
-                  <Thumb url={exploration.thumbnailUrl} title={exploration.title} />
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs font-medium text-primary">{exploration.categoryName}</span>
-                    <p className="truncate font-semibold text-foreground">{exploration.title}</p>
+              <>
+                {myExplorations.map((exploration) => (
+                  <button
+                    key={exploration.userExplorationId}
+                    onClick={() => handlePickMine(exploration)}
+                    className="flex w-full items-center gap-3 rounded-xl border border-border p-3 text-left transition-all hover:border-primary/30 hover:bg-muted/30"
+                  >
+                    <Thumb url={exploration.thumbnailUrl} title={exploration.title} />
+                    <div className="min-w-0 flex-1">
+                      <span className="text-xs font-medium text-primary">{exploration.categoryName}</span>
+                      <p className="truncate font-semibold text-foreground">{exploration.title}</p>
+                    </div>
+                  </button>
+                ))}
+                {myHasNext && (
+                  <div className="flex justify-center pt-2">
+                    <Button variant="outline" size="sm" onClick={handleMyLoadMore} disabled={myLoadingMore}>
+                      {myLoadingMore ? "불러오는 중..." : "더보기"}
+                    </Button>
                   </div>
-                </button>
-              ))
+                )}
+              </>
             )
           ) : catalogLoading ? (
             <ListSkeleton />

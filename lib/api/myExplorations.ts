@@ -11,7 +11,7 @@ import type {
 export interface GetMyExplorationsParams {
   status?: ExplorationStatus
   categoryId?: number
-  hasRecord?: boolean
+  recordFilter?: "ALL" | "NO_RECORD"
   page?: number
   size?: number
 }
@@ -22,7 +22,7 @@ export async function getMyExplorations(
   const query = new URLSearchParams()
   if (params.status) query.set("status", params.status)
   if (params.categoryId) query.set("categoryId", String(params.categoryId))
-  if (params.hasRecord !== undefined) query.set("hasRecord", String(params.hasRecord))
+  if (params.recordFilter) query.set("recordFilter", params.recordFilter)
   query.set("page", String(params.page ?? 1))
   query.set("size", String(params.size ?? 20))
 
