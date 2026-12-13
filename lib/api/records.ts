@@ -12,7 +12,8 @@ import type {
 
 export interface GetRecordsParams {
   categoryId?: number
-  explorationId?: number
+  year?: number
+  month?: number
   page?: number
   size?: number
 }
@@ -22,7 +23,8 @@ export async function getRecords(
 ): Promise<{ items: RecordListItem[]; meta: PageMeta }> {
   const query = new URLSearchParams()
   if (params.categoryId) query.set("categoryId", String(params.categoryId))
-  if (params.explorationId) query.set("explorationId", String(params.explorationId))
+  if (params.year) query.set("year", String(params.year))
+  if (params.month) query.set("month", String(params.month))
   query.set("page", String(params.page ?? 1))
   query.set("size", String(params.size ?? 20))
 

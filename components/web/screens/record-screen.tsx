@@ -57,18 +57,17 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
     recordIdParam ? Number(recordIdParam) : null
   )
   const [expandedYears, setExpandedYears] = useState<Record<string, boolean>>({})
-  // null이면 전체(연속 피드), 아니면 아카이브에서 콕 찍은 연도/월만 걸러서 보여줌
-  const [archiveFilter, setArchiveFilter] = useState<{ year: string; month?: number } | null>(null)
+  // null이면 전체(연속 피드), 아니면 아카이브에서 콕 찍은 연도/월만 서버에서 받아옴
+  const [archiveFilter, setArchiveFilter] = useState<{ year: number; month?: number } | null>(null)
   const [filterLoading, setFilterLoading] = useState(false)
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null)
   const [showPicker, setShowPicker] = useState(false)
   const [hasMorePages, setHasMorePages] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
-  // 페이지 번호/더 있는지 여부는 state 대신 ref로 관리 — scrollToMonth가 연속으로 loadMore를
-  // 호출할 때 setState의 비동기 타이밍 때문에 오래된 값을 참조하는 걸 막기 위함
   const pageRef = useRef(1)
-  const hasMoreRef = useRef(false)
+  // 필터를 연달아 바꿨을 때 늦게 도착한 이전 응답이 지금 목록을 덮지 않게 하기 위한 번호
+  const requestIdRef = useRef(0)
 
   useEffect(() => {
     getCategories()
@@ -77,40 +76,52 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
   }, [])
 
   useEffect(() => {
+    const requestId = ++requestIdRef.current
     setLoading(true)
     pageRef.current = 1
-    getRecords({ categoryId: selectedCategoryId ?? undefined, page: 1, size: RECORDS_PAGE_SIZE })
+    getRecords({
+      categoryId: selectedCategoryId ?? undefined,
+      year: archiveFilter?.year,
+      month: archiveFilter?.month,
+      page: 1,
+      size: RECORDS_PAGE_SIZE,
+    })
       .then(({ items, meta }) => {
-        const sorted = [...items].sort((a, b) => b.visitedDate.localeCompare(a.visitedDate))
-        setRecords(sorted)
-        hasMoreRef.current = meta.hasNext
+        if (requestId !== requestIdRef.current) return
+        setRecords(items)
         setHasMorePages(meta.hasNext)
       })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [selectedCategoryId])
+      .catch(() => {
+        if (requestId !== requestIdRef.current) return
+        setRecords([])
+        setHasMorePages(false)
+        if (archiveFilter) toast.error("기록을 불러오지 못했어요.")
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return
+        setLoading(false)
+        setFilterLoading(false)
+      })
+  }, [selectedCategoryId, archiveFilter])
 
-  // "더 있으면 계속 불러온다"를 한 곳에 모아둠 — scrollToMonth가 아직 안 불러온 구간으로
-  // 점프해야 할 때도 이 함수를 반복 호출해서 목표 지점이 나올 때까지 이어붙임
-  const loadMoreRecords = async (): Promise<RecordListItem[]> => {
-    if (!hasMoreRef.current) return []
+  const loadMoreRecords = async () => {
+    const requestId = requestIdRef.current
     const nextPage = pageRef.current + 1
     setLoadingMore(true)
     try {
       const { items, meta } = await getRecords({
         categoryId: selectedCategoryId ?? undefined,
+        year: archiveFilter?.year,
+        month: archiveFilter?.month,
         page: nextPage,
         size: RECORDS_PAGE_SIZE,
       })
-      setRecords((prev) => [...prev, ...items].sort((a, b) => b.visitedDate.localeCompare(a.visitedDate)))
+      if (requestId !== requestIdRef.current) return
+      setRecords((prev) => [...prev, ...items])
       pageRef.current = nextPage
-      hasMoreRef.current = meta.hasNext
       setHasMorePages(meta.hasNext)
-      return items
     } catch {
-      hasMoreRef.current = false
-      setHasMorePages(false)
-      return []
+      if (requestId === requestIdRef.current) setHasMorePages(false)
     } finally {
       setLoadingMore(false)
     }
@@ -143,7 +154,7 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
     onContinueExploration?.(userExplorationId.toString())
   }
 
-  // 사이드바 연도/월별 개수는 백엔드 집계(archive-counts)로, 실제 목록은 아래 records에서 직접 필터링
+  // 사이드바 연도/월별 개수는 백엔드 집계(archive-counts)로, 실제 목록은 고른 연도/월로 서버에서 받아옴
   const archiveSummary = useMemo(() => {
     return archiveCounts.reduce((acc, { month, count }) => {
       const [year, m] = month.split("-")
@@ -185,47 +196,11 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
     setExpandedYears((prev) => ({ ...prev, [year]: !prev[year] }))
   }
 
-  // 아카이브에서 콕 찍으면 그 연도/월만 걸러서 보여줌 — 목표 구간이 아직 더보기로
-  // 안 불러와진 뒤쪽일 수 있어서, 조건에 맞는 게 나올 때까지 계속 이어서 불러온 뒤 필터를 켬
-  const ensureLoaded = async (predicate: (r: RecordListItem) => boolean) => {
-    if (records.some(predicate)) return
-    while (hasMoreRef.current) {
-      const newItems = await loadMoreRecords()
-      if (newItems.some(predicate)) return
-    }
-  }
-
-  const filterToMonth = async (year: string, month: string) => {
-    const monthNum = Number(month.replace("월", ""))
-    // 이미 그 달이 선택된 상태면 다시 눌렀을 때 꺼지게(토글) 함 — 별도 "전체 보기" 없이도 빠져나올 수 있게
-    if (archiveFilter?.year === year && archiveFilter.month === monthNum) {
-      setArchiveFilter(null)
-      return
-    }
+  const changeArchiveFilter = (filter: { year: number; month?: number }) => {
+    // 이미 고른 연도/월을 다시 누르면 꺼지게(토글) 함 — 별도 "전체 보기" 없이도 빠져나올 수 있게
+    const isSame = archiveFilter?.year === filter.year && archiveFilter.month === filter.month
     setFilterLoading(true)
-    await ensureLoaded((r) => {
-      const [ry, rm] = r.visitedDate.split("-")
-      return ry === year && Number(rm) === monthNum
-    })
-    setFilterLoading(false)
-    setArchiveFilter({ year, month: monthNum })
-  }
-
-  const filterToYear = async (year: string) => {
-    if (archiveFilter?.year === year && archiveFilter.month === undefined) {
-      setArchiveFilter(null)
-      return
-    }
-    setFilterLoading(true)
-    // 월 필터와 달리 "하나라도 찾으면 끝"이 아니라 끝까지 다 불러와야 함 — 같은 연도 기록이라도
-    // 서버가 만든 시각순으로 페이지를 나누기 때문에 여러 페이지에 흩어져 있을 수 있음
-    // (예: 9월 기록이 1페이지엔 없고 2페이지에만 있는데, 1페이지에 이미 다른 2026년 기록이 있어서
-    // "찾았다"고 착각하고 멈추면 9월이 통째로 빠지는 버그가 있었음)
-    while (hasMoreRef.current) {
-      await loadMoreRecords()
-    }
-    setFilterLoading(false)
-    setArchiveFilter({ year })
+    setArchiveFilter(isSame ? null : filter)
   }
 
   // records가 이미 최신순 정렬돼있어서, 그 순서 그대로 월 단위로만 묶으면 됨(그룹 자체를 다시 정렬할 필요 없음)
@@ -244,15 +219,6 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
     }
     return groups
   }, [records])
-
-  const visibleGroups = useMemo(() => {
-    if (!archiveFilter) return groupedRecords
-    return groupedRecords.filter((g) => {
-      if (g.year !== archiveFilter.year) return false
-      if (archiveFilter.month !== undefined && g.month !== archiveFilter.month) return false
-      return true
-    })
-  }, [groupedRecords, archiveFilter])
 
   return (
     <div className="space-y-6 pb-20 md:pb-0">
@@ -340,7 +306,7 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
         </div>
       </div>
 
-      {loading ? (
+      {loading && !filterLoading ? (
         <div className="grid gap-6 lg:grid-cols-4">
           <div className="lg:col-span-1 h-40 animate-pulse rounded-xl bg-secondary" />
           <div className="lg:col-span-3 space-y-3">
@@ -349,7 +315,7 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
             ))}
           </div>
         </div>
-      ) : records.length === 0 ? (
+      ) : records.length === 0 && (!archiveFilter || archiveCounts.length === 0) ? (
         <Card className="py-12">
           <CardContent className="flex flex-col items-center justify-center text-center">
             <p className="text-muted-foreground">
@@ -383,18 +349,18 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
                           이 연도 안의 특정 월이 선택된 상태여도(접혀있어도) 강조색으로 표시됨 */}
                       <div className={cn(
                         "flex items-center rounded-lg transition-colors",
-                        archiveFilter?.year === year ? "bg-primary/10" : "hover:bg-muted"
+                        archiveFilter?.year === Number(year) ? "bg-primary/10" : "hover:bg-muted"
                       )}>
                         <button
-                          onClick={() => filterToYear(year)}
+                          onClick={() => changeArchiveFilter({ year: Number(year) })}
                           disabled={filterLoading}
                           className={cn(
                             "flex-1 px-3 py-2 text-left font-semibold",
-                            archiveFilter?.year === year ? "text-primary" : "text-foreground"
+                            archiveFilter?.year === Number(year) ? "text-primary" : "text-foreground"
                           )}
                         >
                           {year}년
-                          {archiveFilter?.year === year && archiveFilter.month !== undefined && (
+                          {archiveFilter?.year === Number(year) && archiveFilter.month !== undefined && (
                             <span className="ml-1 font-normal">· {archiveFilter.month}월</span>
                           )}
                         </button>
@@ -419,11 +385,11 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
                             return monthB - monthA
                           }).map(([month, count]) => {
                             const monthNum = parseInt(month)
-                            const isActive = archiveFilter?.year === year && archiveFilter.month === monthNum
+                            const isActive = archiveFilter?.year === Number(year) && archiveFilter.month === monthNum
                             return (
                             <button
                               key={month}
-                              onClick={() => filterToMonth(year, month)}
+                              onClick={() => changeArchiveFilter({ year: Number(year), month: monthNum })}
                               disabled={filterLoading}
                               className={cn(
                                 "shrink-0 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors md:w-full md:justify-between md:rounded-lg md:px-3 md:py-2 md:text-sm",
@@ -453,13 +419,13 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
 
           {/* 기본은 전체 기록을 최신순으로 이어서 보여줌(스크롤하는 만큼이 곧 보고 싶은 기간).
               아카이브에서 연도/월을 콕 찍으면 그것만 걸러서 보여줌 */}
-          <div className="lg:col-span-3 space-y-6">
+          <div className={cn("lg:col-span-3 space-y-6 transition-opacity", filterLoading && "opacity-50")}>
             {/* 카드마다 이미 "OO년 OO월 기록"이라고 나와서 별도 안내 배지는 안 둠 —
                 빠져나오려면 아카이브에서 선택된 연도/월을 다시 누르면 꺼짐(토글) */}
-            {archiveFilter && visibleGroups.length === 0 && (
+            {archiveFilter && records.length === 0 && (
               <p className="py-8 text-center text-muted-foreground">해당 기간의 기록이 없어요.</p>
             )}
-            {visibleGroups.map((group) => (
+            {groupedRecords.map((group) => (
               <Card key={group.key} id={`record-month-${group.year}-${group.month}`} className="shadow-lg scroll-mt-32">
                 <CardContent className="p-4">
                   <h3 className="font-bold text-foreground mb-4">
@@ -499,9 +465,9 @@ export function RecordScreen({ onWriteRecord, onContinueExploration }: RecordScr
                 </CardContent>
               </Card>
             ))}
-            {!archiveFilter && hasMorePages && (
+            {hasMorePages && (
               <div className="flex justify-center">
-                <Button variant="outline" onClick={loadMoreRecords} disabled={loadingMore}>
+                <Button variant="outline" onClick={loadMoreRecords} disabled={loadingMore || filterLoading}>
                   {loadingMore ? "불러오는 중..." : "더보기"}
                 </Button>
               </div>
